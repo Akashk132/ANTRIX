@@ -81,7 +81,10 @@ export default function App() {
       <FlightPath active={active} navigate={navigate} />
       <main>
         <section id="home" className="hero" data-flight={0} tabIndex={-1} aria-labelledby="hero-name">
-          {mode === 'static' && <img className="static-planet" src="/space/hero.webp" alt="" width="1280" height="853" />}
+          {(mode === 'static' || (compact && mode === 'loading')) && (
+            <img className="static-planet" src={compact ? '/space/hero-mobile.webp' : '/space/hero.webp'}
+              alt="" width="1280" height="853" fetchPriority="high" />
+          )}
           <div className="hero-shade" aria-hidden="true" />
           <div className="hero-wrap wrap">
             <div className="hero-copy">
@@ -100,7 +103,7 @@ export default function App() {
           </div>
         </section>
 
-        <Transit id="orbit" at={.148} name="Orbital flyby">Skim the illuminated edge of a rotating world.</Transit>
+        <Transit id="orbit" at={.148} name="Orbital flyby">Skim Earth’s atmosphere and pass an orbiting survey probe.</Transit>
         <Transit id="asteroids" at={.226} name="Asteroid belt">Thread a path between drifting fragments.</Transit>
         <Transit id="nebula" at={.318} name="Nebula passage">Follow the light through a cloud of cosmic dust.</Transit>
 

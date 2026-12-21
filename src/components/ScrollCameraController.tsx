@@ -7,6 +7,7 @@ import { type FlightState } from '../flight/route';
 import { smoothStops } from '../flight/timing';
 
 gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
+ScrollTrigger.config({ ignoreMobileResize: true });
 
 export function ScrollCameraController({ reduced, flight, onSection }: {
   reduced: boolean;
@@ -19,7 +20,7 @@ export function ScrollCameraController({ reduced, flight, onSection }: {
       const element = document.getElementById(id);
       return element ? [{ id, element, position: 0 }] : [];
     });
-    const root = document.documentElement;
+    const indicators = document.querySelectorAll<HTMLElement>('.header-progress, .flight-path');
     let active: SectionId | undefined;
     let scrollExtent = 1;
 
@@ -34,7 +35,8 @@ export function ScrollCameraController({ reduced, flight, onSection }: {
         active = current.id;
         onSection(current.id);
       }
-      root.style.setProperty('--flight-progress', String(Math.min(1, scroll / scrollExtent)));
+      const progress = String(Math.max(0, Math.min(1, scroll / scrollExtent)));
+      for (const indicator of indicators) indicator.style.setProperty('--flight-progress', progress);
     }
 
     function measure() {
@@ -72,7 +74,7 @@ export function ScrollCameraController({ reduced, flight, onSection }: {
 
     return () => {
       context.revert();
-      root.style.removeProperty('--flight-progress');
+      for (const indicator of indicators) indicator.style.removeProperty('--flight-progress');
     };
   }, [reduced, flight, onSection]);
 

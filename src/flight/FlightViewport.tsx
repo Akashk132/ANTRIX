@@ -3,14 +3,15 @@ import { useProgress } from '@react-three/drei';
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   ACESFilmicToneMapping, BufferGeometry, Color, Group, MathUtils, Matrix4, PointLight, SRGBColorSpace,
-  TextureLoader, Vector3,
+  RepeatWrapping, TextureLoader, Vector3,
 } from 'three';
 import { projects, skills } from '../content';
 import { AsteroidBelt, Nebula, StarVolume } from './Environment';
 import MilkyWay from './Galaxy';
+import { PolarAurora, SurveyProbe } from './OrbitDetails';
 import { type FlightState, type Coord, projectCenters, sampleFlight, skillCenters } from './route';
 import { progressAt } from './timing';
-import { WorldPlanet } from './WorldPlanet';
+import { WorldPlanet, type PlanetSurface } from './WorldPlanet';
 
 const AstronautModel = lazy(() => import('./AstronautModel'));
 
@@ -33,19 +34,22 @@ function LoadStatus({ onProgress }: Pick<ViewportProps,'onProgress'>) {
 
 function RenderBudget({ compact, flight, onDpr }: Pick<ViewportProps, 'compact' | 'flight'> & { onDpr: (ratio: number) => void }) {
   const { width, height } = useThree((state) => state.size);
-  const sample = useRef({ duration: 0, frames: 0, slowFrames: 0, lastScroll: 0, movingFor: 0 });
+  const sample = useRef({
+    duration: 0, frames: 0, slowFrames: 0, lastScroll: 0, movingFor: 0,
+    scale: 1, ceiling: 1, steady: 0,
+  });
 
   useLayoutEffect(() => {
-    const budget = compact ? 600_000 : 1_380_000;
+    const budget = compact ? 430_000 : 1_380_000;
     const ideal = Math.sqrt(budget / Math.max(1, width * height));
-    onDpr(Math.min(window.devicePixelRatio || 1, compact ? 1.1 : 1.22, ideal));
-    sample.current.duration = 0;
-    sample.current.frames = 0;
-    sample.current.slowFrames = 0;
+    const frameWindow = sample.current;
+    frameWindow.ceiling = Math.min(window.devicePixelRatio || 1, compact ? 1.1 : 1.22, ideal);
+    onDpr(Math.min(frameWindow.ceiling, Math.max(compact ? .62 : .59, frameWindow.ceiling * frameWindow.scale)));
+    frameWindow.duration = frameWindow.frames = frameWindow.slowFrames = frameWindow.steady = 0;
   }, [compact, height, onDpr, width]);
 
   useFrame(({ gl }, delta) => {
-    if (document.hidden) return;
+    if (document.hidden || delta > .4) return;
     const frameWindow = sample.current;
     const frameTime = Math.min(.26, delta);
     frameWindow.duration += frameTime;
@@ -60,7 +64,20 @@ function RenderBudget({ compact, flight, onDpr }: Pick<ViewportProps, 'compact' 
     const rate = frameWindow.frames / frameWindow.duration;
     const sustainedDrop = frameWindow.slowFrames / frameWindow.frames >= .42;
     if (sustainedDrop && dpr > minimum + .02 && (rate < 25 || (rate < 36 && frameWindow.movingFor === 0))) {
-      onDpr(Math.max(minimum, dpr * (rate < 25 ? .81 : .91)));
+      const reduced = Math.max(minimum, dpr * (rate < 25 ? .81 : .91));
+      frameWindow.scale = reduced / frameWindow.ceiling;
+      frameWindow.steady = 0;
+      onDpr(reduced);
+    } else if (compact && rate >= 53 && frameWindow.movingFor === 0 && !sustainedDrop) {
+      frameWindow.steady++;
+      if (frameWindow.steady >= 3 && dpr < frameWindow.ceiling - .07) {
+        const restored = Math.min(frameWindow.ceiling, dpr + .095);
+        frameWindow.scale = restored / frameWindow.ceiling;
+        frameWindow.steady = 0;
+        onDpr(restored);
+      }
+    } else {
+      frameWindow.steady = 0;
     }
     frameWindow.duration = 0;
     frameWindow.frames = 0;
@@ -138,10 +155,11 @@ function FlightCamera({ flight, compact, telemetry, markers, onReady, onFailure 
     position.z -= steer*1.7;
     if (compact) {
       const opening = 1-MathUtils.smoothstep(progress, .04,.14);
+      const portrait = MathUtils.smoothstep(progress,.384,.423)*(1-MathUtils.smoothstep(progress,.443,.483));
       const gallery = MathUtils.smoothstep(progress,.58,.60)*(1-MathUtils.smoothstep(progress,.78,.802));
-      aim.x += opening*4.5 + gallery*3.1 + inspecting*2.5;
-      aim.y -= opening*4.7 + gallery*2.6 + inspecting*2.6;
-      position.z += opening*5.4;
+      aim.x += opening*4.5 - portrait*3.7 + gallery*4.55 + inspecting*2.5;
+      aim.y -= opening*4.7 + portrait*2.75 + gallery*3.25 + inspecting*2.6;
+      position.z += opening*6.6 + portrait*1.6 + gallery*3.6;
     }
     pointerAim.current.x = MathUtils.damp(pointerAim.current.x, pointer.current.x, 4.2, dt);
     pointerAim.current.y = MathUtils.damp(pointerAim.current.y, pointer.current.y, 4.2, dt);
@@ -213,17 +231,46 @@ function WaypointStars({ flight }: { flight: RefObject<FlightState> }) {
   );
 }
 
+const earthTextures = ['/space/earth-surface.webp', '/space/earth-clouds.webp'];
+const mobileEarthTextures = ['/space/earth-surface-mobile.webp', '/space/earth-clouds-mobile.webp'];
+const skillSurfaces: readonly PlanetSurface[] = ['rock','gas','ice','ocean','desert'];
+const projectSurfaces: readonly PlanetSurface[] = ['ocean','desert','ice','gas','rock'];
+
+function Moon({ compact }: { compact: boolean }) {
+  const surface = useLoader(TextureLoader, compact ? '/space/lunar-surface-mobile.webp' : '/space/lunar-surface.webp');
+  useLayoutEffect(() => {
+    surface.colorSpace = SRGBColorSpace;
+    surface.wrapS = RepeatWrapping;
+    surface.anisotropy = compact ? 2 : 8;
+    surface.needsUpdate = true;
+  }, [compact, surface]);
+  return <WorldPlanet center={[14,4.7,-20]} radius={1.76} tint="#bcc8fd" seed={7.3}
+    compact={compact} geology="moon" surface={surface} />;
+}
+
 function FlightWorld(props: ViewportProps & { onDpr: (ratio: number) => void }) {
   const { compact, alternate, flight } = props;
-  const texture = useLoader(TextureLoader, '/space/earth-surface.webp');
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = compact ? 2 : 8;
+  const [earth, clouds] = useLoader(TextureLoader, compact ? mobileEarthTextures : earthTextures);
+  useLayoutEffect(() => {
+    earth.colorSpace = SRGBColorSpace;
+    for (const texture of [earth, clouds]) {
+      texture.wrapS = RepeatWrapping;
+      texture.anisotropy = compact ? 2 : 8;
+      texture.needsUpdate = true;
+    }
+  }, [compact, clouds, earth]);
+  const [moonRequested, setMoonRequested] = useState(false);
+  const moonQueued = useRef(false);
   const [astronautRequested, setAstronautRequested] = useState(() => scrollY > innerHeight * 1.6);
   const requested = useRef(astronautRequested);
   const skillGroup = useRef<Group>(null);
   const projectGroup = useRef<Group>(null);
   const suitLight = useRef<PointLight>(null);
   useFrame(({ camera, clock }) => {
+    if (compact && !moonQueued.current && camera.position.z < 28) {
+      moonQueued.current = true;
+      setMoonRequested(true);
+    }
     if (!requested.current && camera.position.z < -43) {
       requested.current = true;
       setAstronautRequested(true);
@@ -233,39 +280,44 @@ function FlightWorld(props: ViewportProps & { onDpr: (ratio: number) => void }) 
     if (suitLight.current) {
       const nearby = 1 - MathUtils.smoothstep(Math.abs(camera.position.z + 166), 10, 42);
       const time = clock.elapsedTime;
-      suitLight.current.intensity = (37 + Math.sin(time*.95)*8) * nearby;
+      suitLight.current.intensity = (51 + Math.sin(time*.95)*6) * nearby;
       suitLight.current.position.x = 3.2 + Math.sin(time*.62)*1.35;
       suitLight.current.position.y = 3.5 + Math.cos(time*.54)*.91;
     }
   });
-  const light = alternate ? '#80f5e4' : '#a78aff';
+  const light = alternate ? '#d0f7eb' : '#ffe3c8';
 
   return (
     <>
       <color attach="background" args={['#03040b']} />
       <hemisphereLight args={['#a0b6ff','#150b26',1.05]} />
       <directionalLight color="#e0eaff" position={[-25,25,39]} intensity={2.6} />
-      <pointLight color={light} position={[-7, 3.7, -170]} intensity={71} distance={32} decay={2} />
-      <pointLight ref={suitLight} color="#78c7ff" position={[3.2,3.5,-166]} intensity={0} distance={24} decay={2} />
+      <pointLight color={light} position={[-7,6.4,-167.8]} intensity={104} distance={29} decay={2} />
+      <pointLight ref={suitLight} color="#78beff" position={[3.2,3.5,-176]} intensity={0} distance={24} decay={2} />
       <FlightCamera {...props} />
       <RenderBudget compact={compact} flight={flight} onDpr={props.onDpr} />
-      <WarmShaders />
+      {!compact && <WarmShaders />}
       <StarVolume compact={compact} />
-      <WorldPlanet center={[0,-1.4,0]} radius={10.85} tint={alternate ? '#62e5e3' : '#6a85ff'} earth
-        seed={3.91} compact={compact} surface={texture} />
-      <WorldPlanet center={[14,4.7,-20]} radius={1.76} tint="#bcc8fd" seed={7.3} compact={compact} />
+      <WorldPlanet center={[0,-1.4,0]} radius={10.85} tint={alternate ? '#62e5e3' : '#6a85ff'} geology="earth"
+        seed={3.91} compact={compact} surface={earth} cloudMap={clouds} />
+      <PolarAurora radius={10.85} compact={compact} alternate={alternate} />
+      <SurveyProbe compact={compact} />
+      {(!compact || moonRequested) && <Suspense fallback={null}><Moon compact={compact} /></Suspense>}
       <AsteroidBelt compact={compact} />
-      {astronautRequested && <Suspense fallback={null}><AstronautModel /></Suspense>}
+      {astronautRequested && <Suspense fallback={null}><AstronautModel earth={earth} clouds={clouds} /></Suspense>}
       <group ref={skillGroup}>
         {skills.map((skill, index) => (
           <WorldPlanet key={skill.name} center={skillCenters[index]} radius={index === 3 ? 1.62 : .66+index%3*.24}
-            tint={skill.color} seed={4.51+index*13.8} compact={compact} ring={index === 3 || index === 1} gas={index%3 === 1} />
+            tint={skill.color} seed={4.51+index*13.8} compact={compact} ring={index === 3 || index === 1}
+            geology={skillSurfaces[index % skillSurfaces.length]} />
         ))}
       </group>
       <group ref={projectGroup}>
         {projects.map((project, index) => (
           <WorldPlanet key={project.id} center={projectCenters[index]} radius={4.25+Math.sin(index*1.6)*.62}
-            tint={project.color} seed={9.19+index*14.1} compact={compact} ring={index === 0 || index === 3} gas={index === 3} />
+            tint={project.color} seed={9.19+index*14.1} compact={compact} ring={index === 0 || index === 3}
+            companion={index === 0 || index === 2 || index === 3}
+            geology={projectSurfaces[index]} />
         ))}
       </group>
       <WaypointStars flight={flight} />
@@ -280,7 +332,7 @@ export default memo(function FlightViewport(props: ViewportProps) {
   const [dpr, setDpr] = useState(1);
   return (
     <>
-      <LoadStatus onProgress={props.onProgress} />
+      {!props.compact && <LoadStatus onProgress={props.onProgress} />}
       <Canvas className="flight-canvas" dpr={dpr}
         camera={{ position: [1,4.5,30], fov: props.compact ? 67 : 49, near: .075, far: 485 }}
         gl={{ antialias: false, alpha: false, powerPreference: 'high-performance' }}

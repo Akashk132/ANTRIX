@@ -1,5 +1,5 @@
 ﻿import { useFrame, useLoader } from '@react-three/fiber';
-import { Suspense, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { Suspense, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Euler, Group, MathUtils,
   Quaternion, ShaderMaterial, TextureLoader, Vector3,
@@ -180,7 +180,7 @@ const starFragment = /* glsl */ `
 `;
 
 function galaxyStars(compact: boolean) {
-  const count = compact ? 5600 : 12600;
+  const count = compact ? 4600 : 12600;
   const positions = new Float32Array(count*3);
   const colors = new Float32Array(count*3);
   const stars = new Float32Array(count*3);
@@ -280,6 +280,24 @@ function GalacticDust({ region, clock, compact }: {
   );
 }
 
+function GalacticStars({ region, clock, compact }: {
+  region: RefObject<Group | null>;
+  clock: ReturnType<typeof galaxyUniforms>;
+  compact: boolean;
+}) {
+  const geometry = useMemo(() => galaxyStars(compact), [compact]);
+  const material = useMemo(() => new ShaderMaterial({
+    uniforms: clock,
+    vertexShader: starVertex, fragmentShader: starFragment,
+    transparent: true, blending: AdditiveBlending, depthWrite: false,
+  }), [clock]);
+  return (
+    <group ref={region} position={center} rotation={tilt} visible={false}>
+      <points geometry={geometry} material={material} />
+    </group>
+  );
+}
+
 export default function MilkyWay({ flight, compact, alternate, children }: {
   flight: RefObject<FlightState>;
   compact: boolean;
@@ -289,18 +307,18 @@ export default function MilkyWay({ flight, compact, alternate, children }: {
   const stars = useRef<Group>(null);
   const dust = useRef<Group>(null);
   const lastSignal = useRef(0);
-  const geometry = useMemo(() => galaxyStars(compact), [compact]);
   const clock = useMemo(galaxyUniforms, []);
-  const material = useMemo(() => new ShaderMaterial({
-    uniforms: clock,
-    vertexShader: starVertex, fragmentShader: starFragment,
-    transparent: true, blending: AdditiveBlending, depthWrite: false,
-  }), [clock]);
+  const [requested, setRequested] = useState(false);
+  const queued = useRef(false);
 
   useFrame(({ camera, gl }, delta) => {
     const dt = Math.min(delta, .075);
     clock.uTime.value += dt;
     const z = camera.position.z;
+    if (!queued.current && z < -265) {
+      queued.current = true;
+      setRequested(true);
+    }
     const visibility = 1-MathUtils.smoothstep(z,-365,-336);
     clock.uVisibility.value = visibility;
     if (stars.current) stars.current.visible = visibility > .001;
@@ -321,13 +339,11 @@ export default function MilkyWay({ flight, compact, alternate, children }: {
     <>
       <VolumePass compact={compact} galaxy={dust}>
         {children}
-        <Suspense fallback={null}>
+        {requested && <Suspense fallback={null}>
           <GalacticDust region={dust} clock={clock} compact={compact} />
-        </Suspense>
+        </Suspense>}
       </VolumePass>
-      <group ref={stars} position={center} rotation={tilt} visible={false}>
-        <points geometry={geometry} material={material} />
-      </group>
+      {requested && <GalacticStars region={stars} clock={clock} compact={compact} />}
     </>
   );
 }

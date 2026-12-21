@@ -50,7 +50,7 @@ export function SpaceBackground({ reduced, status, setStatus, ...props }: Omit<V
           </GraphicsBoundary>
         )}
       </div>
-      {!reduced && status === 'loading' && (
+      {!reduced && !props.compact && status === 'loading' && (
         <div className="flight-loading" role="status">
           <span className="flight-loading-star" aria-hidden="true" />
           <span>Loading 3D environment</span>

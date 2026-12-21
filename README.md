@@ -19,7 +19,9 @@ Update the project URLs and the `contact` object in `src/content.ts`. Empty URLs
 
 `src/flight/route.ts` defines the camera positions, look targets, and roll along two Catmull–Rom splines. GSAP ScrollTrigger maps the page to that route. Planet rotation, weather, asteroids, nebulae, and the astronaut keep moving on a separate frame clock. The viewport reduces render resolution when the frame rate drops and uses the static layout for reduced motion or when WebGL 2 is unavailable.
 
-The Earth surface uses the [NASA Scientific Visualization Studio Blue Marble map](https://svs.gsfc.nasa.gov/2915/). The astronaut model is credited to DigitalSpace Corporation and distributed in [NASA’s 3D resources](https://science.nasa.gov/3d-resources/astronaut/). The finale renders a stylized [Milky Way](https://www.jpl.nasa.gov/images/pia10748-our-milky-way-gets-a-makeover-artist-concept/) with procedural stars and a density atlas for the ray-marched dust and gas.
+Earth uses the [NASA Scientific Visualization Studio Blue Marble map](https://svs.gsfc.nasa.gov/2915/) and a separate [NASA Earth Observatory cloud composite](https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/). The Moon uses the [NASA CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/). The local lunar WebP packs the LROC color map into RGB and the LOLA elevation map into alpha.
+
+The astronaut uses [NASA and Michael D. Carbajal’s Extravehicular Mobility Unit](https://science.nasa.gov/3d-resources/extravehicular-mobility-unit/). The browser model simplifies the mesh, bakes contact shading into vertex colors, and updates the materials for the live lighting and visor reflections. The finale renders a stylized [Milky Way](https://www.jpl.nasa.gov/images/pia10748-our-milky-way-gets-a-makeover-artist-concept/) with procedural stars and a density atlas for the ray-marched dust and gas.
 
 ## Artwork
 

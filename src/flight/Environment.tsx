@@ -7,7 +7,7 @@ import {
 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { randomGenerator, sampleFlight, type Coord } from './route';
-import { nebulaFragment, noise, surfaceVertex } from './shaders';
+import { nebulaFragment, noise, reliefNormal, surfaceVertex } from './shaders';
 
 const starsVertex = /* glsl */ `
   attribute float aSeed;
@@ -91,11 +91,28 @@ function rockGeometry(detail: number, seed: number) {
   const geometry = new IcosahedronGeometry(1, detail);
   const random = randomGenerator(seed);
   const variation = new Map<string, number>();
+  const craters = Array.from({ length: detail > 2 ? 7 : 3 }, () => {
+    const y = random()*2-1;
+    const angle = random()*Math.PI*2;
+    const width = Math.sqrt(1-y*y);
+    const radius = .19+random()*.27;
+    return { x: Math.cos(angle)*width, y, z: Math.sin(angle)*width, radius };
+  });
   const positions = geometry.attributes.position;
   for (let index = 0; index < positions.count; index++) {
     const x = positions.getX(index), y = positions.getY(index), z = positions.getZ(index);
     const key = [x, y, z].map((part) => part.toFixed(4)).join(',');
-    if (!variation.has(key)) variation.set(key, .75 + random()*.43 + Math.sin(x*9+y*5+z*7)*.10);
+    if (!variation.has(key)) {
+      let shape = .98 + .12*Math.sin(x*4.7+y*3.1+z*4.6) + .093*Math.sin(x*8.1-y*7.5+z*5.1);
+      shape += .055*Math.sin(y*15.3+z*9.6+x*8.8) + (random()-.5)*.065;
+      for (const crater of craters) {
+        const distance = Math.sqrt(Math.max(0,2-2*(x*crater.x+y*crater.y+z*crater.z)))/crater.radius;
+        const cavity = 1-MathUtils.smoothstep(.16,.92,distance);
+        const rim = 1-MathUtils.smoothstep(.03,.23,Math.abs(distance-1));
+        shape += crater.radius * (rim*.15 - cavity*.39);
+      }
+      variation.set(key,shape);
+    }
     const r = variation.get(key)!;
     positions.setXYZ(index, x*r, y*r, z*r);
   }
@@ -107,7 +124,7 @@ function rockGeometry(detail: number, seed: number) {
   return joined;
 }
 
-function rockSurface(shader: WebGLProgramParametersWithUniforms, time: { value: number }) {
+function rockSurface(shader: WebGLProgramParametersWithUniforms, time: { value: number }, foreground: boolean, icy = false) {
   shader.uniforms.uRockTime = time;
   shader.vertexShader = /* glsl */ `
     varying vec3 vRock;
@@ -138,22 +155,53 @@ function rockSurface(shader: WebGLProgramParametersWithUniforms, time: { value: 
       transformed = tumble(transformed) + vec3(sin(drift)*.4,cos(drift*.79)*.3,sin(drift*.72)*.5);
     #endif
   `);
-  shader.fragmentShader = `${noise}\nvarying vec3 vRock;\n` + shader.fragmentShader.replace(
+  shader.fragmentShader = `${noise}\n${foreground ? reliefNormal : ''}\nvarying vec3 vRock;\n` + shader.fragmentShader.replace(
     '#include <color_fragment>',
     `#include <color_fragment>
-    float veins = field(vRock*8.6 + 18.0);
-    float grit = field(vRock*128.0);
-    diffuseColor.rgb *= mix(vec3(.24,.35,.47), vec3(.91,.84,.79), veins*.75+grit*.25);`,
+    float domains = field(vRock*6.3 + 18.0);
+    float pores = field(vRock*54.0 + domains*2.4);
+    float fractured = pow(1.0-abs(pores*2.0-1.0),7.0);
+    float deposits = smoothstep(.33,.77,domains*.70+pores*.30);
+    vec3 silicate = mix(vec3(.27,.24,.22), vec3(.96,.83,.71), deposits);
+    diffuseColor.rgb *= silicate*(.81+.25*pores-fractured*.20);
+    ${foreground ? `
+      float grit = field(vRock*148.0+pores);
+      float layers = sin((vRock.y+vRock.x*.33+domains*.062+pores*.015)*131.0)*.5+.5;
+      float rockHeight = domains*.22+pores*.072-fractured*.042+grit*.015+layers*.008;
+      diffuseColor.rgb *= .76+grit*.18+layers*.14;
+      ${icy ? `
+        float frost = smoothstep(.63,.88, domains*.60 + pores*.40);
+        float ledge = smoothstep(.14,.65, vRock.y+domains*.38);
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.21,.37,.49),frost*ledge*.74);
+      ` : ''}
+    ` : ''}`,
+  ).replace(
+    '#include <roughnessmap_fragment>',
+    '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor-.13*deposits+.10*fractured,.70,1.0);',
   );
+  if (foreground) {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      '#include <normal_fragment_maps>\nnormal = applyRelief(-vViewPosition,normal,rockHeight);',
+    );
+  }
 }
+
+const foregroundRocks = [
+  { position: [13.1,4.3,-49] as Coord, scale: [3.55,2.2,2.4] as Coord },
+  { position: [-7.4,-3.1,-79] as Coord, scale: [4.5,3.2,3] as Coord },
+];
 
 export function AsteroidBelt({ compact }: { compact: boolean }) {
   const rocks = useRef<InstancedMesh>(null);
   const field = useRef<Group>(null);
   const time = useRef({ value: 0 });
-  const weatherRock = useMemo(() => (shader: WebGLProgramParametersWithUniforms) => rockSurface(shader, time.current), []);
+  const weatherRock = useMemo(() => (shader: WebGLProgramParametersWithUniforms) => rockSurface(shader, time.current, false), []);
+  const weatherCloseRock = useMemo(() => (shader: WebGLProgramParametersWithUniforms) => rockSurface(shader, time.current, true), []);
+  const weatherIce = useMemo(() => (shader: WebGLProgramParametersWithUniforms) => rockSurface(shader, time.current, true, true), []);
   const geometry = useMemo(() => rockGeometry(compact ? 1 : 2, 84), [compact]);
-  const large = useMemo(() => rockGeometry(9, 279), []);
+  const large = useMemo(() => rockGeometry(compact ? 7 : 9, 279), [compact]);
+  const icy = useMemo(() => rockGeometry(compact ? 6 : 8, 641), [compact]);
   const { shards, matrix, tone } = useMemo(() => {
     const random = randomGenerator(918);
     const aim = new Vector3();
@@ -162,14 +210,28 @@ export function AsteroidBelt({ compact }: { compact: boolean }) {
       sampleFlight(.17 + index * .0022, position, aim);
       return position;
     });
-    const shards = Array.from({ length: compact ? 130 : 296 }, () => {
+    const field = Array.from({ length: compact ? 130 : 296 }, () => {
       const angle = random()*Math.PI*2;
       const distance = 7.8 + random()**1.67*33;
       return {
         x: 4+Math.cos(angle)*distance, y: Math.sin(angle)*distance*.65, z: -27-random()*83,
         size: .095+random()**4.05*2.05, phase: random()*6.28, speed: .08+random()*.37,
       };
-    }).filter(({ x, y, z, size }) => corridor.every((point) => (x-point.x)**2 + (y-point.y)**2 + (z-point.z)**2 > (size*1.46 + 2.35)**2));
+    });
+    const chips = foregroundRocks.flatMap(({ position: [x,y,z], scale }) => (
+      Array.from({ length: compact ? 17 : 35 }, () => {
+        const angle = random()*Math.PI*2;
+        const spread = (1.18 + random()*.9)*scale[0];
+        return {
+          x: x + Math.cos(angle)*spread,
+          y: y + Math.sin(angle)*spread*.52 + (random()-.5)*2.4,
+          z: z + Math.sin(angle)*spread*.9,
+          size: .07+random()**2.7*.38, phase: random()*6.28, speed: .14 + random()*.53,
+        };
+      })
+    ));
+    const shards = [...field,...chips].filter(({ x, y, z, size }) =>
+      corridor.every((point) => (x-point.x)**2 + (y-point.y)**2 + (z-point.z)**2 > (size*1.46 + 2.35)**2));
     return { shards, matrix: new Object3D(), tone: new Color() };
   }, [compact]);
 
@@ -184,7 +246,7 @@ export function AsteroidBelt({ compact }: { compact: boolean }) {
       matrix.scale.set(size*1.4, size*(.63+speed*.4), size);
       matrix.updateMatrix();
       cluster.setMatrixAt(index, matrix.matrix);
-      tone.setHSL(.60 + speed*.23, .07 + speed*.29, .24 + speed*.64);
+      tone.setHSL(.075 + speed*.18, .08 + speed*.20, .28 + speed*.67);
       cluster.setColorAt(index, tone);
       motion.set([phase, speed], index*2);
     }
@@ -205,27 +267,26 @@ export function AsteroidBelt({ compact }: { compact: boolean }) {
       const rock = group.children[index];
       rock.rotation.x = t*(.14+index*.044)+index;
       rock.rotation.z = t*(.12+index*.018);
-      rock.position.y = (index === 1 ? 4.3 : -3.1)+Math.sin(t*.25+index)*.82;
+      rock.position.y = foregroundRocks[index-1].position[1]+Math.sin(t*.25+index)*.82;
     }
   });
 
   return (
     <group ref={field}>
       <instancedMesh ref={rocks} args={[geometry, undefined, shards.length]}>
-        <meshStandardMaterial roughness={.94} metalness={.12} onBeforeCompile={weatherRock} />
+        <meshStandardMaterial roughness={.96} metalness={.035} onBeforeCompile={weatherRock} />
       </instancedMesh>
-      <mesh geometry={large} position={[13.1, 4.3, -49]} scale={[3.55, 2.2, 2.4]}>
-        <meshStandardMaterial color="#6e7391" roughness={.93} onBeforeCompile={weatherRock} />
+      <mesh geometry={large} position={foregroundRocks[0].position} scale={foregroundRocks[0].scale}>
+        <meshStandardMaterial color="#777269" roughness={.94} onBeforeCompile={weatherCloseRock} />
       </mesh>
-      <mesh geometry={large} position={[-7.4, -3.1, -79]} scale={[4.5, 3.2, 3]}>
-        <meshStandardMaterial color="#55596a" roughness={.88} onBeforeCompile={weatherRock} />
+      <mesh geometry={icy} position={foregroundRocks[1].position} scale={foregroundRocks[1].scale}>
+        <meshStandardMaterial color="#586174" roughness={.91} onBeforeCompile={weatherIce} />
       </mesh>
     </group>
   );
 }
 
-function nebulaDensity() {
-  const side = 40;
+function nebulaDensity(side: number) {
   const data = new Uint8Array(side**3 * 2);
   const random = randomGenerator(516);
   const grid = (cells: number) => {
@@ -317,7 +378,7 @@ export function VolumePass({ compact, children, galaxy }: {
     if (!active) return;
 
     // Composite the ray-marched clouds behind the geometry at a lower resolution.
-    const scale = galaxy.current?.visible ? (compact ? .42 : .47) : (compact ? .52 : .55);
+    const scale = galaxy.current?.visible ? (compact ? .38 : .47) : (compact ? .45 : .55);
     const ratio = gl.getPixelRatio() * scale;
     const width = Math.max(1, Math.round(size.width * ratio));
     const height = Math.max(1, Math.round(size.height * ratio));
@@ -352,7 +413,7 @@ const nebulaRegions: { center: Coord; extent: Coord }[] = [
 
 export function Nebula({ compact, alternate }: { compact: boolean; alternate: boolean }) {
   const group = useRef<Group>(null);
-  const density = useMemo(nebulaDensity, []);
+  const density = useMemo(() => nebulaDensity(compact ? 32 : 40), [compact]);
   const layers = useMemo(() => nebulaRegions.map(({ center, extent }) => new ShaderMaterial({
     uniforms: {
       uCenter: { value: new Vector3(...center) }, uExtent: { value: new Vector3(...extent) },

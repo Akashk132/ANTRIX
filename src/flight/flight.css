@@ -220,6 +220,12 @@
 .contact-form { background: #0a0b18ed; }
 [data-scenery='static'] .section, [data-scenery='static'] .project-stop { min-height: 0; }
 
+.chapter-panel {
+  max-height: calc(100dvh - var(--header) - 12px - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
 @media (max-width: 870px) {
   .project-stop { padding-right: 42%; }
   .hero-copy { width: min(100%, 495px); }
@@ -229,16 +235,35 @@
   .skill-list button { min-height: 41px; }
 }
 @media (max-width: 740px) {
-  .hero { min-height: max(690px, 100svh); }
-  .hero-wrap { align-items: end; }
-  .hero-copy { padding-bottom: 108px; }
-  .hero h1 { font-size: clamp(82px, 20vw, 136px); }
-  .hero-headline { margin-top: 11px; font-size: clamp(28px, 8.1vw, 54px); }
+  :root { --header: calc(62px + env(safe-area-inset-top, 0px)); }
+  .wrap, .nav-inner {
+    width: auto;
+    margin-inline-start: max(18px, env(safe-area-inset-left, 0px));
+    margin-inline-end: max(18px, env(safe-area-inset-right, 0px));
+  }
+  .site-header { padding-top: env(safe-area-inset-top, 0px); }
+  .nav-tools { gap: 4px; }
+  .icon-button, .menu-toggle { min-width: 44px; min-height: 44px; }
+  .menu-toggle { justify-content: center; }
+  .chapter-panel { top: calc(100% + 9px); }
+  .chapter-panel a { min-height: 44px; }
+  .flight-canvas { height: 100lvh !important; }
+  [data-scenery='loading'] .site-header { opacity: 1; pointer-events: auto; }
+  [data-scenery='ready'] :is(.site-header, .hero-copy) { animation: none; }
+
+  .hero { min-height: 100svh; }
+  .hero-wrap { width: 100%; align-items: end; }
+  .hero-copy { padding: clamp(140px, 32svh, 260px) 0 calc(74px + env(safe-area-inset-bottom, 0px)); }
+  .hero h1 { margin-block: 12px 10px; font-size: clamp(61px, min(23vw, 14svh), 136px); }
+  .hero-headline { margin-top: 9px; font-size: clamp(26px, 7.8vw, 48px); }
   .hero-role { margin-top: 13px; }
-  .hero-actions { margin-top: 21px; }
+  .hero-actions { display: grid; width: min(100%, 445px); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 20px; }
+  .hero-actions .button { min-height: 46px; font-size: clamp(9px, 2.55vw, 11px); padding-inline: 7px; }
+  .hero-bottom { min-height: 58px; bottom: env(safe-area-inset-bottom, 0px); }
+  .hero-bottom .scroll-cue { min-height: 44px; justify-content: center; }
   .hero-shade { background: linear-gradient(0deg, #03040be9 2%, #03040b9d 44%, transparent 76%); }
-  .static-planet { top: 7%; right: 50%; translate: 50% 0; width: min(170vw, 990px); }
-  .transit { min-height: 72svh; padding-bottom: 12svh; }
+  .static-planet { top: 6%; right: 50%; translate: 50% 0; width: min(155vw, 780px); }
+  .transit { min-height: clamp(350px, 64svh, 510px); padding-bottom: clamp(33px, 8svh, 68px); }
   .transit h2 { font-size: clamp(32px, 8vw, 56px); }
   .about-layout { display: grid; grid-template-columns: 1fr; gap: 15px; }
   .about-copy { grid-column: 1; grid-row: auto; }
@@ -252,21 +277,51 @@
     background: linear-gradient(0deg, #03040be0 0%, #03040ba5 49%, transparent 74%);
   }
   .skill-chapter .skills-controls { max-width: 100%; }
-  .skill-hotspots button { width: 34px; height: 34px; margin: -17px; }
+  .skill-list button { min-height: 44px; font-size: 12px; }
+  .skill-hotspots button { width: 44px; height: 44px; margin: -22px; }
   .project-stop {
     min-height: 82svh;
-    padding: 37svh 0 36px;
+    padding: clamp(200px, 35svh, 310px) 0 34px;
     align-content: end;
   }
+  .project-stop .project-copy h3 { font-size: clamp(30px, 8.5vw, 47px); }
+  .project-stop .project-copy p { font-size: 14px; }
+  .project-actions { margin-top: 12px; }
+  .project-actions .text-link { min-height: 44px; }
   [data-scenery='static'] .project-stop { padding: 36px 0; }
-  .projects-section .section-heading { min-height: 24svh; }
-  .flyby-controls { top: calc(var(--header) + 8px); height: 35px; }
-  .flyby-controls button { width: 29px; height: 32px; }
+  .projects-section .section-heading { min-height: clamp(105px, 20svh, 164px); }
+  .flyby-controls { top: calc(var(--header) + 7px); height: 46px; margin-inline: auto; }
+  .flyby-controls button { width: 44px; height: 44px; }
+  .project-dialog { width: min(100% - 20px, 620px); margin: auto auto max(10px, env(safe-area-inset-bottom, 0px)); }
+  .project-dialog::backdrop { backdrop-filter: none; }
+  .project-modal-content { animation: none; }
+  .dialog-close { position: sticky; display: grid; top: 8px; margin: 8px 8px -52px auto; }
+  .project-modal-content .project-copy { padding: 25px 23px 27px; }
+  .project-modal-content .project-category { padding-right: 33px; }
+  .project-modal-content .project-copy h2 { font-size: clamp(28px, 8.3vw, 40px); overflow-wrap: anywhere; }
   .contact-layout { grid-template-columns: 1fr; }
+  .contact-side { order: 0; }
   .milky-way-caption { flex-direction: column; align-items: start; gap: 17px; }
-  .milky-way-caption .scroll-cue { flex-direction: row; }
-  .contact-section { min-height: 112svh; padding-top: 30svh; }
+  .milky-way-caption .scroll-cue { flex-direction: row; min-height: 44px; }
+  .contact-section { min-height: 108svh; padding-top: clamp(120px, 21svh, 190px); }
   .contact-section:before { background: linear-gradient(0deg, #03040be5, #03040b8c 65%, transparent); }
-  .contact-channels { padding: 0; }
+  .contact-channels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0; gap: 7px; }
+  .channel { min-height: 44px; justify-content: center; padding-inline: 7px; font-size: 12px; }
+  .contact-form :is(input, textarea) { font-size: 16px; }
+  .contact-form input { min-height: 46px; }
+  .contact-form textarea { min-height: 104px; }
+  .contact-form .button { min-height: 46px; width: 100%; }
   .contact-section .section-heading > p { margin-top: 12px; }
+  .site-footer { padding-bottom: env(safe-area-inset-bottom, 0px); }
+}
+
+@media (max-width: 420px) {
+  .form-row { grid-template-columns: 1fr; gap: 12px; }
+  .channel > svg:last-child { display: none; }
+}
+
+@media (max-width: 740px) and (max-height: 620px) {
+  .hero-copy { padding-top: 22svh; }
+  .hero-role { margin-top: 9px; }
+  .hero-actions { margin-top: 15px; }
 }
