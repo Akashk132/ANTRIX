@@ -147,9 +147,8 @@ export const missions = [
   },
 ];
 
-// Add the actual public contact information here when it is available.
 export const contact = {
-  email: '',
-  linkedin: '',
-  github: '',
+  email: 'akashk1492005@gmail.com',
+  linkedin: 'https://www.linkedin.com/in/akash-karalingannavar-4554352ab/',
+  github: 'https://github.com/Akashk132',
 };
